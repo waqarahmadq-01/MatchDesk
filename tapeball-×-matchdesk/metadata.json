@@ -1,0 +1,6 @@
+{
+  "name": "TapeBall × MatchDesk",
+  "description": "Unified iOS-styled multi-sport tournament scheduler and live Tape-Ball cricket scoring hub with safety-code protected admin access.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

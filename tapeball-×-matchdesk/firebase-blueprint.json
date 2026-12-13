@@ -1,0 +1,194 @@
+{
+  "entities": {
+    "Tournament": {
+      "title": "Tournament",
+      "description": "A multi-sport or cricket tournament managed in MatchDesk.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "sport": {
+          "type": "string",
+          "enum": ["tapeball", "cricket", "football", "basketball", "badminton", "tennis", "volleyball"]
+        },
+        "season": { "type": "string", "maxLength": 40 },
+        "venue": { "type": "string", "maxLength": 100 },
+        "oversPerInnings": { "type": "number" },
+        "status": { "type": "string", "enum": ["upcoming", "active", "completed"] },
+        "accessCode": { "type": "string", "maxLength": 24 },
+        "qualificationRule": { "type": "string", "enum": ["auto", "manual"] },
+        "playoffFormat": { "type": "string", "enum": ["semi_and_final", "final_only"] },
+        "pointsPerWin": { "type": "number" },
+        "pointsPerTie": { "type": "number" },
+        "rulesSummary": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "sport", "season", "venue", "oversPerInnings", "status", "accessCode", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "A registered squad within a tournament.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tournamentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "shortName": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "captainName": { "type": "string", "maxLength": 60 },
+        "players": { "type": "array" },
+        "colorHex": { "type": "string", "maxLength": 16 },
+        "stageStatus": { "type": "string", "enum": ["group", "semifinal", "final", "champion", "eliminated"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tournamentId", "name", "shortName", "captainName", "players", "colorHex", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "A scheduled, live, or completed match fixture across any sport.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tournamentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tournamentName": { "type": "string", "maxLength": 100 },
+        "sport": {
+          "type": "string",
+          "enum": ["tapeball", "cricket", "football", "basketball", "badminton", "tennis", "volleyball"]
+        },
+        "round": { "type": "string", "maxLength": 50 },
+        "venue": { "type": "string", "maxLength": 100 },
+        "scheduledAt": { "type": "string", "maxLength": 40 },
+        "teamAId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamAName": { "type": "string", "maxLength": 80 },
+        "teamAShort": { "type": "string", "maxLength": 8 },
+        "teamBId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamBName": { "type": "string", "maxLength": 80 },
+        "teamBShort": { "type": "string", "maxLength": 8 },
+        "status": { "type": "string", "enum": ["scheduled", "live", "completed"] },
+        "oversLimit": { "type": "number" },
+        "scoreA": { "type": "number" },
+        "scoreB": { "type": "number" },
+        "streamUrl": { "type": "string", "maxLength": 300 },
+        "resultSummary": { "type": "string", "maxLength": 160 },
+        "winnerTeamId": { "type": "string", "maxLength": 128 },
+        "liveState": { "type": "object" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "tournamentId", "tournamentName", "sport", "round", "venue",
+        "scheduledAt", "teamAId", "teamAName", "teamAShort", "teamBId", "teamBName",
+        "teamBShort", "status", "oversLimit", "scoreA", "scoreB", "streamUrl",
+        "resultSummary", "winnerTeamId", "updatedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "BallEvent": {
+      "title": "BallEvent",
+      "description": "Single ball-by-ball delivery event exclusive to tapeball and cricket matches.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "innings": { "type": "number" },
+        "overNumber": { "type": "number" },
+        "ballInOver": { "type": "number" },
+        "batsman": { "type": "string", "maxLength": 60 },
+        "bowler": { "type": "string", "maxLength": 60 },
+        "runs": { "type": "number" },
+        "extraType": { "type": "string", "enum": ["none", "wide", "noball", "bye", "legbye"] },
+        "isWicket": { "type": "boolean" },
+        "wicketType": { "type": "string", "maxLength": 40 },
+        "commentary": { "type": "string", "maxLength": 300 },
+        "scoreSnapshot": { "type": "string", "maxLength": 24 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "matchId", "innings", "overNumber", "ballInOver", "batsman",
+        "bowler", "runs", "extraType", "isWicket", "wicketType", "commentary",
+        "scoreSnapshot", "createdBy", "createdAt"
+      ]
+    },
+    "SafetyCode": {
+      "title": "SafetyCode",
+      "description": "Hashed access safety code for admin and scorer delegation (never stores plaintext).",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "role": { "type": "string", "enum": ["admin", "scorer"] },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["codeHash", "label", "role", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AdminCodeRecord": {
+      "title": "AdminCodeRecord",
+      "description": "Owner-only metadata for active safety codes (masked preview and label).",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "role": { "type": "string", "enum": ["admin", "scorer"] },
+        "codePreview": { "type": "string", "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["codeHash", "label", "role", "codePreview", "active", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AuthorizedUser": {
+      "title": "AuthorizedUser",
+      "description": "User granted admin or scorer access via a verified safety code.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 120 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "role": { "type": "string", "enum": ["admin", "scorer"] },
+        "redeemedCodeHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]+$" },
+        "active": { "type": "boolean" },
+        "grantedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "redeemedCodeHash", "active", "grantedAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Published multi-sport and cricket tournaments."
+    },
+    "/tournaments/{tournamentId}/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Teams and player rosters belonging to a tournament."
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Match fixtures, non-cricket final scores, and live cricket score summaries."
+    },
+    "/matches/{matchId}/balls/{ballId}": {
+      "schema": { "$ref": "#/entities/BallEvent" },
+      "description": "Ball-by-ball commentary and delivery history (strictly restricted to tapeball and cricket matches)."
+    },
+    "/safetyCodes/{codeHash}": {
+      "schema": { "$ref": "#/entities/SafetyCode" },
+      "description": "Hashed admin and scorer safety codes for exact-hash verification."
+    },
+    "/adminCodeRecords/{codeHash}": {
+      "schema": { "$ref": "#/entities/AdminCodeRecord" },
+      "description": "Master-admin-only records of created safety codes."
+    },
+    "/authorizedUsers/{userId}": {
+      "schema": { "$ref": "#/entities/AuthorizedUser" },
+      "description": "Authorized admin and scorer accounts linked to active safety codes."
+    }
+  }
+}

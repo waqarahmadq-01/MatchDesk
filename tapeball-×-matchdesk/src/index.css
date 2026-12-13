@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-body);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Luminous Midnight Violet-Indigo Ambient Backdrop */
+.matchdesk-backdrop {
+  background-color: #eef0fa;
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% -10%, rgba(91, 61, 245, 0.20), transparent 70%),
+    radial-gradient(ellipse 55% 40% at 85% 20%, rgba(124, 58, 237, 0.12), transparent 65%);
+}
+
+.dark .matchdesk-backdrop {
+  background-color: #060512;
+  background-image:
+    radial-gradient(ellipse 85% 58% at 50% -8%, rgba(91, 61, 245, 0.56), rgba(59, 40, 204, 0.22) 45%, transparent 75%),
+    radial-gradient(ellipse 50% 40% at 15% 30%, rgba(79, 70, 229, 0.16), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 85% 75%, rgba(109, 40, 217, 0.14), transparent 70%);
+}
+
+/* Frosted Glass iOS Widget & Bubble Surfaces */
+.ios-widget {
+  border-radius: 24px;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ios-bubble-btn {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ios-bubble-btn:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-widget,
+  .ios-bubble-btn {
+    transition: none;
+  }
+  .ios-bubble-btn:active {
+    transform: none;
+  }
+}

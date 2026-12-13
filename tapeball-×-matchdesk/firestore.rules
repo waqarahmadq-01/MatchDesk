@@ -1,0 +1,448 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection health check
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // Global helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function isValidHash(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isMasterAdmin() {
+      return isEmailVerified() && request.auth.token.email.lower() == 'waqarahmadq1@gmail.com';
+    }
+    function hasAuthorizedDoc() {
+      return isEmailVerified() && exists(/databases/$(database)/documents/authorizedUsers/$(request.auth.uid));
+    }
+    function getAuthorizedDoc() {
+      return get(/databases/$(database)/documents/authorizedUsers/$(request.auth.uid)).data;
+    }
+    function isAuthorizedAdmin() {
+      return hasAuthorizedDoc()
+        && getAuthorizedDoc().active == true
+        && getAuthorizedDoc().role == 'admin'
+        && exists(/databases/$(database)/documents/safetyCodes/$(getAuthorizedDoc().redeemedCodeHash))
+        && get(/databases/$(database)/documents/safetyCodes/$(getAuthorizedDoc().redeemedCodeHash)).data.active == true;
+    }
+    function isAuthorizedScorer() {
+      return hasAuthorizedDoc()
+        && getAuthorizedDoc().active == true
+        && (getAuthorizedDoc().role == 'scorer' || getAuthorizedDoc().role == 'admin')
+        && exists(/databases/$(database)/documents/safetyCodes/$(getAuthorizedDoc().redeemedCodeHash))
+        && get(/databases/$(database)/documents/safetyCodes/$(getAuthorizedDoc().redeemedCodeHash)).data.active == true;
+    }
+    function isAdmin() {
+      return isMasterAdmin() || isAuthorizedAdmin();
+    }
+    function isAdminOrScorer() {
+      return isMasterAdmin() || isAuthorizedScorer();
+    }
+    function isAllowedSport(sport) {
+      return sport in ['tapeball', 'cricket', 'football', 'basketball', 'badminton', 'tennis', 'volleyball'];
+    }
+    function isCricketSport(sport) {
+      return sport in ['tapeball', 'cricket'];
+    }
+
+    // Entity validators
+    function isValidTournament(data) {
+      return data.keys().hasAll([
+        'id', 'name', 'sport', 'season', 'venue', 'oversPerInnings',
+        'status', 'accessCode', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'name', 'sport', 'season', 'venue', 'oversPerInnings',
+        'status', 'accessCode', 'qualificationRule', 'playoffFormat',
+        'pointsPerWin', 'pointsPerTie', 'rulesSummary',
+        'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+      && data.sport is string && isAllowedSport(data.sport)
+      && data.season is string && data.season.size() >= 1 && data.season.size() <= 40
+      && data.venue is string && data.venue.size() >= 1 && data.venue.size() <= 100
+      && data.oversPerInnings is number && data.oversPerInnings >= 0 && data.oversPerInnings <= 50
+      && data.status is string && data.status in ['upcoming', 'active', 'completed']
+      && data.accessCode is string && data.accessCode.size() >= 3 && data.accessCode.size() <= 24
+      && (!('qualificationRule' in data) || (data.qualificationRule is string && data.qualificationRule in ['auto', 'manual']))
+      && (!('playoffFormat' in data) || (data.playoffFormat is string && data.playoffFormat in ['semi_and_final', 'final_only']))
+      && (!('pointsPerWin' in data) || (data.pointsPerWin is number && data.pointsPerWin >= 1 && data.pointsPerWin <= 10))
+      && (!('pointsPerTie' in data) || (data.pointsPerTie is number && data.pointsPerTie >= 0 && data.pointsPerTie <= 5))
+      && (!('rulesSummary' in data) || (data.rulesSummary is string && data.rulesSummary.size() <= 1000))
+      && isValidId(data.createdBy)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidTeam(data, expectedTournamentId) {
+      return data.keys().hasAll([
+        'id', 'tournamentId', 'name', 'shortName', 'captainName',
+        'players', 'colorHex', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'tournamentId', 'name', 'shortName', 'captainName',
+        'players', 'colorHex', 'stageStatus', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && data.tournamentId == expectedTournamentId
+      && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+      && data.shortName is string && data.shortName.size() >= 2 && data.shortName.size() <= 8
+      && data.captainName is string && data.captainName.size() <= 60
+      && data.players is list && data.players.size() <= 20
+      && (data.players.size() == 0 || (data.players[0] is string && data.players[0].size() <= 80))
+      && data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16
+      && (!('stageStatus' in data) || (data.stageStatus is string && data.stageStatus in ['group', 'semifinal', 'final', 'champion', 'eliminated']))
+      && isValidId(data.createdBy)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll([
+        'id', 'tournamentId', 'tournamentName', 'sport', 'round', 'venue',
+        'scheduledAt', 'teamAId', 'teamAName', 'teamAShort', 'teamBId', 'teamBName',
+        'teamBShort', 'status', 'oversLimit', 'scoreA', 'scoreB', 'streamUrl',
+        'resultSummary', 'winnerTeamId', 'updatedBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'tournamentId', 'tournamentName', 'sport', 'round', 'venue',
+        'scheduledAt', 'teamAId', 'teamAName', 'teamAShort', 'teamBId', 'teamBName',
+        'teamBShort', 'status', 'oversLimit', 'scoreA', 'scoreB', 'streamUrl',
+        'resultSummary', 'winnerTeamId', 'liveState', 'updatedBy', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.id)
+      && isValidId(data.tournamentId)
+      && data.tournamentName is string && data.tournamentName.size() <= 100
+      && data.sport is string && isAllowedSport(data.sport)
+      && data.round is string && data.round.size() <= 50
+      && data.venue is string && data.venue.size() <= 100
+      && data.scheduledAt is string && data.scheduledAt.size() <= 40
+      && isValidId(data.teamAId)
+      && data.teamAName is string && data.teamAName.size() <= 80
+      && data.teamAShort is string && data.teamAShort.size() <= 8
+      && isValidId(data.teamBId)
+      && data.teamBName is string && data.teamBName.size() <= 80
+      && data.teamBShort is string && data.teamBShort.size() <= 8
+      && data.status is string && data.status in ['scheduled', 'live', 'completed']
+      && data.oversLimit is number && data.oversLimit >= 0 && data.oversLimit <= 50
+      && data.scoreA is number && data.scoreA >= 0 && data.scoreA <= 2000
+      && data.scoreB is number && data.scoreB >= 0 && data.scoreB <= 2000
+      && data.streamUrl is string && data.streamUrl.size() <= 300
+      && data.resultSummary is string && data.resultSummary.size() <= 160
+      && data.winnerTeamId is string && data.winnerTeamId.size() <= 128
+      && (!('liveState' in data) || data.liveState == null || data.liveState is map)
+      && isValidId(data.updatedBy)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidBallEvent(data, expectedMatchId) {
+      return data.keys().hasAll([
+        'id', 'matchId', 'innings', 'overNumber', 'ballInOver', 'batsman',
+        'bowler', 'runs', 'extraType', 'isWicket', 'wicketType', 'commentary',
+        'scoreSnapshot', 'createdBy', 'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'id', 'matchId', 'innings', 'overNumber', 'ballInOver', 'batsman',
+        'bowler', 'runs', 'extraType', 'isWicket', 'wicketType', 'commentary',
+        'scoreSnapshot', 'createdBy', 'createdAt'
+      ])
+      && isValidId(data.id)
+      && data.matchId == expectedMatchId
+      && data.innings is number && data.innings in [1, 2]
+      && data.overNumber is number && data.overNumber >= 0 && data.overNumber <= 50
+      && data.ballInOver is number && data.ballInOver >= 0 && data.ballInOver <= 12
+      && data.batsman is string && data.batsman.size() >= 1 && data.batsman.size() <= 60
+      && data.bowler is string && data.bowler.size() >= 1 && data.bowler.size() <= 60
+      && data.runs is number && data.runs >= 0 && data.runs <= 12
+      && data.extraType is string && data.extraType in ['none', 'wide', 'noball', 'bye', 'legbye']
+      && data.isWicket is bool
+      && data.wicketType is string && data.wicketType.size() <= 40
+      && data.commentary is string && data.commentary.size() <= 300
+      && data.scoreSnapshot is string && data.scoreSnapshot.size() <= 24
+      && isValidId(data.createdBy)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidSafetyCode(data, expectedHash) {
+      return data.keys().hasAll([
+        'codeHash', 'label', 'role', 'active', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'codeHash', 'label', 'role', 'active', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && isValidHash(data.codeHash)
+      && data.codeHash == expectedHash
+      && data.label is string && data.label.size() >= 2 && data.label.size() <= 60
+      && data.role is string && data.role in ['admin', 'scorer']
+      && data.active is bool
+      && isValidId(data.createdBy)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminCodeRecord(data, expectedHash) {
+      return data.keys().hasAll([
+        'codeHash', 'label', 'role', 'codePreview', 'active', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'codeHash', 'label', 'role', 'codePreview', 'active', 'createdBy', 'createdAt', 'updatedAt'
+      ])
+      && isValidHash(data.codeHash)
+      && data.codeHash == expectedHash
+      && data.label is string && data.label.size() >= 2 && data.label.size() <= 60
+      && data.role is string && data.role in ['admin', 'scorer']
+      && data.codePreview is string && data.codePreview.size() >= 2 && data.codePreview.size() <= 32
+      && data.active is bool
+      && isValidId(data.createdBy)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidAuthorizedUser(data, expectedUid) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'role', 'redeemedCodeHash',
+        'active', 'grantedAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'role', 'redeemedCodeHash',
+        'active', 'grantedAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.uid == expectedUid
+      && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+      && data.displayName is string && data.displayName.size() <= 80
+      && data.role is string && data.role in ['admin', 'scorer']
+      && isValidHash(data.redeemedCodeHash)
+      && data.active is bool
+      && data.grantedAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // 1. Tournaments
+    match /tournaments/{tournamentId} {
+      allow get: if isValidId(tournamentId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(tournamentId)
+        && isValidTournament(incoming())
+        && incoming().id == tournamentId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(tournamentId)
+        && isValidTournament(incoming())
+        && incoming().id == existing().id
+        && incoming().sport == existing().sport
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'season', 'venue', 'oversPerInnings', 'status', 'accessCode',
+          'qualificationRule', 'playoffFormat', 'pointsPerWin', 'pointsPerTie', 'rulesSummary', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(tournamentId);
+
+      // 2. Teams subcollection (Master Gate checks parent tournament)
+      match /teams/{teamId} {
+        allow get: if isValidId(tournamentId) && isValidId(teamId);
+        allow list: if isValidId(tournamentId);
+        allow create: if isAdmin()
+          && isValidId(tournamentId)
+          && isValidId(teamId)
+          && isValidTeam(incoming(), tournamentId)
+          && incoming().id == teamId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            exists(/databases/$(database)/documents/tournaments/$(tournamentId))
+            || existsAfter(/databases/$(database)/documents/tournaments/$(tournamentId))
+          );
+        allow update: if isAdmin()
+          && isValidId(tournamentId)
+          && isValidId(teamId)
+          && isValidTeam(incoming(), tournamentId)
+          && incoming().id == existing().id
+          && incoming().tournamentId == existing().tournamentId
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'shortName', 'captainName', 'players', 'colorHex', 'stageStatus', 'updatedAt']);
+        allow delete: if isAdmin() && isValidId(tournamentId) && isValidId(teamId);
+      }
+    }
+
+    // 3. Matches
+    match /matches/{matchId} {
+      allow get: if isValidId(matchId);
+      allow list: if true;
+      allow create: if isAdmin()
+        && isValidId(matchId)
+        && isValidMatch(incoming())
+        && incoming().id == matchId
+        && incoming().updatedBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/tournaments/$(incoming().tournamentId))
+          || existsAfter(/databases/$(database)/documents/tournaments/$(incoming().tournamentId))
+        );
+      allow update: if isAdminOrScorer()
+        && isValidId(matchId)
+        && isValidMatch(incoming())
+        && incoming().id == existing().id
+        && incoming().tournamentId == existing().tournamentId
+        && incoming().sport == existing().sport
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Admin can edit fixture details, non-cricket final scores, or live cricket state
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'round', 'venue', 'scheduledAt', 'teamAId', 'teamAName', 'teamAShort',
+            'teamBId', 'teamBName', 'teamBShort', 'status', 'oversLimit', 'scoreA',
+            'scoreB', 'streamUrl', 'resultSummary', 'winnerTeamId', 'liveState', 'updatedBy', 'updatedAt'
+          ]))
+          ||
+          // Tier 2: Scorer can update live scoring & match outcome (liveState only for tapeball/cricket)
+          (isAuthorizedScorer()
+            && existing().status != 'completed'
+            && (
+              (isCricketSport(existing().sport) && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'scoreA', 'scoreB', 'streamUrl', 'resultSummary', 'winnerTeamId', 'liveState', 'updatedBy', 'updatedAt'
+              ]))
+              ||
+              (!isCricketSport(existing().sport) && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'scoreA', 'scoreB', 'resultSummary', 'winnerTeamId', 'updatedBy', 'updatedAt'
+              ]))
+            )
+          )
+        );
+      allow delete: if isAdmin() && isValidId(matchId);
+
+      // 4. Ball-by-ball commentary (Strictly restricted to tapeball and cricket matches)
+      match /balls/{ballId} {
+        allow get: if isValidId(matchId) && isValidId(ballId);
+        allow list: if isValidId(matchId);
+        allow create: if isAdminOrScorer()
+          && isValidId(matchId)
+          && isValidId(ballId)
+          && isValidBallEvent(incoming(), matchId)
+          && incoming().id == ballId
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/matches/$(matchId))
+          && isCricketSport(get(/databases/$(database)/documents/matches/$(matchId)).data.sport);
+        allow delete: if isAdminOrScorer() && isValidId(matchId) && isValidId(ballId);
+      }
+    }
+
+    // 5. Hashed Safety Codes (Never listable by non-admins; exact hash lookup only for verified users)
+    match /safetyCodes/{codeHash} {
+      allow get: if isEmailVerified() && isValidHash(codeHash);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidHash(codeHash)
+        && isValidSafetyCode(incoming(), codeHash)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidHash(codeHash)
+        && isValidSafetyCode(incoming(), codeHash)
+        && incoming().codeHash == existing().codeHash
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'role', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidHash(codeHash);
+    }
+
+    // 6. Owner/Admin Safety Code Records (strictly private to admins)
+    match /adminCodeRecords/{codeHash} {
+      allow get: if isAdmin() && isValidHash(codeHash);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidHash(codeHash)
+        && isValidAdminCodeRecord(incoming(), codeHash)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidHash(codeHash)
+        && isValidAdminCodeRecord(incoming(), codeHash)
+        && incoming().codeHash == existing().codeHash
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['label', 'role', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidHash(codeHash);
+    }
+
+    // 7. Authorized Users (PII-isolated: owner or admin reads only; self-claim strictly requires valid active safetyCode)
+    match /authorizedUsers/{userId} {
+      allow get: if isEmailVerified() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isEmailVerified()
+        && isValidId(userId)
+        && isValidAuthorizedUser(incoming(), userId)
+        && incoming().grantedAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            request.auth.uid == userId
+            && incoming().email == request.auth.token.email
+            && incoming().active == true
+            && exists(/databases/$(database)/documents/safetyCodes/$(incoming().redeemedCodeHash))
+            && get(/databases/$(database)/documents/safetyCodes/$(incoming().redeemedCodeHash)).data.active == true
+            && incoming().role == get(/databases/$(database)/documents/safetyCodes/$(incoming().redeemedCodeHash)).data.role
+          )
+        );
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidAuthorizedUser(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().grantedAt == existing().grantedAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'redeemedCodeHash', 'updatedAt']))
+          || (
+            request.auth.uid == userId
+            && incoming().email == existing().email
+            && incoming().email == request.auth.token.email
+            && incoming().active == true
+            && exists(/databases/$(database)/documents/safetyCodes/$(incoming().redeemedCodeHash))
+            && get(/databases/$(database)/documents/safetyCodes/$(incoming().redeemedCodeHash)).data.active == true
+            && incoming().role == get(/databases/$(database)/documents/safetyCodes/$(incoming().redeemedCodeHash)).data.role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'redeemedCodeHash', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+  }
+}
